@@ -1,0 +1,54 @@
+name: Kind Test
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test-kind:
+    name: Test Deployment on Kind
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Create Kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: devops-challenge
+          config: kind-cluster.yaml
+
+      - name: Build Docker image
+        run: docker build -t nextjs-app:latest .
+
+      - name: Load image into Kind
+        run: kind load docker-image nextjs-app:latest --name devops-challenge
+
+      - name: Deploy to Kind cluster
+        run: |
+          kubectl apply -f infrastructure/namespace.yaml
+          kubectl apply -f infrastructure/database-secret.yaml
+          kubectl apply -f infrastructure/postgres-deployment.yaml
+          kubectl wait --for=condition=ready pod -l app=postgres -n devops-challenge --timeout=120s
+          kubectl apply -f infrastructure/prisma-seed-job.yaml
+          kubectl wait --for=condition=complete job/prisma-seed -n devops-challenge --timeout=120s
+          kubectl apply -f infrastructure/app-deployment.yaml
+          kubectl wait --for=condition=ready pod -l app=nextjs-app -n devops-challenge --timeout=120s
+
+      - name: Test application
+        run: |
+          kubectl port-forward -n devops-challenge svc/nextjs-app 3000:3000 &
+          sleep 10
+          curl -f http://localhost:3000 || exit 1
+
+      - name: Show cluster status
+        if: always()
+        run: |
+          echo "=== Pods ==="
+          kubectl get pods -n devops-challenge
+          echo "=== Services ==="
+          kubectl get svc -n devops-challenge
+          echo "=== Logs ==="
+          kubectl logs -l app=nextjs-app -n devops-challenge --tail=50 || true
+

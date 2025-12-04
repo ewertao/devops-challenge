@@ -3,10 +3,17 @@
 
 # Ignore node_modules folder
 node_modules
-
 # Ignore .env file
 .env
-
 # Ignore .next and .turbo folders
 .next
 .turbo
+out
+.env*.local
+.gitignore
+.vscode
+.idea
+README.md
+*.md
+.DS_Store# Ignore .git folder
+.DS_Store
